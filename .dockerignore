@@ -1,4 +1,0 @@
-# keep the build context small: only patches/ and docker/ are needed by docker/Dockerfile
-*
-!patches/
-!docker/
