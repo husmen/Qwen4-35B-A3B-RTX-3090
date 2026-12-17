@@ -1,5 +1,5 @@
-# Qwen4-35B-A3B on one RTX 3090: the official vLLM qwen4 image + our sm86 patches.
-ARG BASE=vllm/vllm-openai:qwen4
+# Qwen4-35B-A3B on one RTX 3090: a pinned vLLM nightly image + our sm86 patches.
+ARG BASE=vllm/vllm-openai:nightly-124544149d2b97548cbac09ded95dbe51da9255f
 FROM ${BASE}
 COPY patches/ /opt/qwen4-rtx3090/patches/
 RUN set -e; SP=$(python3 -c "import vllm, os; print(os.path.dirname(os.path.dirname(vllm.__file__)))"); \

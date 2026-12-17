@@ -1,7 +1,8 @@
-diff -ruN a2/vllm/models/qwen4_exp/nvidia/hyperconnection.py b2/vllm/models/qwen4_exp/nvidia/hyperconnection.py
---- a2/vllm/models/qwen4_exp/nvidia/hyperconnection.py	2026-12-06 14:09:34
-+++ b2/vllm/models/qwen4_exp/nvidia/hyperconnection.py	2026-12-06 14:09:34
-@@ -60,6 +60,34 @@
+diff --git a/vllm/models/qwen4_exp/nvidia/hyperconnection.py b/vllm/models/qwen4_exp/nvidia/hyperconnection.py
+index 3a975267..59ea3681 100644
+--- a/vllm/models/qwen4_exp/nvidia/hyperconnection.py
++++ b/vllm/models/qwen4_exp/nvidia/hyperconnection.py
+@@ -61,6 +61,34 @@ from .ops.hc import (
  # ---------------------------------------------------------------------------
  # Gated-residual variant
  # ---------------------------------------------------------------------------
@@ -36,7 +37,7 @@ diff -ruN a2/vllm/models/qwen4_exp/nvidia/hyperconnection.py b2/vllm/models/qwen
  class GatedResidual(nn.Module):
      """Gated HyperConnection with learnable low-rank mixing and injection.
  
-@@ -148,6 +176,9 @@
+@@ -158,6 +186,9 @@ class GatedResidual(nn.Module):
              prefix=maybe_prefix(prefix, "input_mix_weight_up"),
              return_bias=False,
          )
@@ -46,7 +47,7 @@ diff -ruN a2/vllm/models/qwen4_exp/nvidia/hyperconnection.py b2/vllm/models/qwen
          w_up = self.input_mix_weight_up.weight
          batch_invariant = envs.VLLM_BATCH_INVARIANT
          self._use_hc_up_gate_mix_small_m = not batch_invariant and (
-@@ -183,6 +214,8 @@
+@@ -195,6 +226,8 @@ class GatedResidual(nn.Module):
          self, xn: torch.Tensor
      ) -> tuple[torch.Tensor, torch.Tensor | None]:
          """Down projection + SiLU; also returns injection logits if combined."""
@@ -55,7 +56,7 @@ diff -ruN a2/vllm/models/qwen4_exp/nvidia/hyperconnection.py b2/vllm/models/qwen
          if not self.use_combine:
              return hc_silu(self.input_mix_weight_down(xn), self.hc_count), None
  
-@@ -213,6 +246,8 @@
+@@ -238,6 +271,8 @@ class GatedResidual(nn.Module):
  
      def _up_gate_mix(self, lowrank: torch.Tensor, xn: torch.Tensor) -> torch.Tensor:
          """Up projection, sigmoid gate and gated mean over the HC streams."""
@@ -64,9 +65,11 @@ diff -ruN a2/vllm/models/qwen4_exp/nvidia/hyperconnection.py b2/vllm/models/qwen
          num_tokens = xn.shape[0]
          w_up = self.input_mix_weight_up.weight
          # LoRA wraps the module after __init__; its delta must not be skipped.
-diff -ruN a2/vllm/models/qwen4_exp/nvidia/ops/rtx_hc_sm86.py b2/vllm/models/qwen4_exp/nvidia/ops/rtx_hc_sm86.py
---- a2/vllm/models/qwen4_exp/nvidia/ops/rtx_hc_sm86.py	1970-01-01 01:00:00
-+++ b2/vllm/models/qwen4_exp/nvidia/ops/rtx_hc_sm86.py	2026-12-07 21:55:17
+diff --git a/vllm/models/qwen4_exp/nvidia/ops/rtx_hc_sm86.py b/vllm/models/qwen4_exp/nvidia/ops/rtx_hc_sm86.py
+new file mode 100644
+index 00000000..317d64b0
+--- /dev/null
++++ b/vllm/models/qwen4_exp/nvidia/ops/rtx_hc_sm86.py
 @@ -0,0 +1,171 @@
 +"""Fused INT8 hyper-connection kernels for Qwen4 on SM86 (hc_count=4, lowrank=256, hidden=2048).
 +

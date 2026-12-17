@@ -1,7 +1,8 @@
-diff -ruN a3/vllm/model_executor/kernels/linear/__init__.py b3/vllm/model_executor/kernels/linear/__init__.py
---- a3/vllm/model_executor/kernels/linear/__init__.py	2026-12-06 14:45:02
-+++ b3/vllm/model_executor/kernels/linear/__init__.py	2026-12-06 14:45:03
-@@ -562,8 +562,13 @@
+diff --git a/vllm/model_executor/kernels/linear/__init__.py b/vllm/model_executor/kernels/linear/__init__.py
+index e3ec1d7d..c2cf1f62 100644
+--- a/vllm/model_executor/kernels/linear/__init__.py
++++ b/vllm/model_executor/kernels/linear/__init__.py
+@@ -587,8 +587,13 @@ _POSSIBLE_WFP8A16_KERNELS: dict[PlatformEnum, list[type[Fp8LinearKernel]]] = {
  }
  
  # in priority/performance order (when available)
@@ -15,9 +16,11 @@ diff -ruN a3/vllm/model_executor/kernels/linear/__init__.py b3/vllm/model_execut
          CutlassW4A8LinearKernel,
          MacheteLinearKernel,
          MarlinLinearKernel,
-diff -ruN a3/vllm/model_executor/kernels/linear/mixed_precision/rtx_w8a16.py b3/vllm/model_executor/kernels/linear/mixed_precision/rtx_w8a16.py
---- a3/vllm/model_executor/kernels/linear/mixed_precision/rtx_w8a16.py	1970-01-01 01:00:00
-+++ b3/vllm/model_executor/kernels/linear/mixed_precision/rtx_w8a16.py	2026-12-07 20:39:29
+diff --git a/vllm/model_executor/kernels/linear/mixed_precision/rtx_w8a16.py b/vllm/model_executor/kernels/linear/mixed_precision/rtx_w8a16.py
+new file mode 100644
+index 00000000..79fcacab
+--- /dev/null
++++ b/vllm/model_executor/kernels/linear/mixed_precision/rtx_w8a16.py
 @@ -0,0 +1,214 @@
 +"""INT8 weight-only linear (W8A16, per-output-channel fp scales) for SM86, replacing Marlin for 8-bit layers.
 +
@@ -233,10 +236,11 @@ diff -ruN a3/vllm/model_executor/kernels/linear/mixed_precision/rtx_w8a16.py b3/
 +        if bias is not None:
 +            y = y + bias
 +        return y
-diff -ruN a3/vllm/model_executor/layers/linear.py b3/vllm/model_executor/layers/linear.py
---- a3/vllm/model_executor/layers/linear.py	2026-12-06 14:45:03
-+++ b3/vllm/model_executor/layers/linear.py	2026-12-06 14:45:03
-@@ -233,7 +233,35 @@
+diff --git a/vllm/model_executor/layers/linear.py b/vllm/model_executor/layers/linear.py
+index cef74de9..d479ace9 100644
+--- a/vllm/model_executor/layers/linear.py
++++ b/vllm/model_executor/layers/linear.py
+@@ -233,9 +233,37 @@ class UnquantizedLinearMethod(LinearMethodBase):
              current_platform.is_cuda_alike() or current_platform.is_xpu()
          ):
              return linear_batch_invariant(x, layer.weight, bias)
@@ -260,8 +264,8 @@ diff -ruN a3/vllm/model_executor/layers/linear.py b3/vllm/model_executor/layers/
 +
 +            return small_linear(x, w)
          return self._gemm_impl(layer, x, layer.weight, bias)
-+
-+
+ 
+ 
 +_RTX_SMALL_LINEAR = None  # resolved lazily (platform known at first call)
 +
 +
@@ -269,6 +273,8 @@ diff -ruN a3/vllm/model_executor/layers/linear.py b3/vllm/model_executor/layers/
 +    import os
 +
 +    return os.environ.get("RTX_SMALL_LINEAR", "1") == "1" and current_platform.is_device_capability(86)
- 
- 
++
++
  def apply_flattened(
+     fn: Callable[[Any], torch.Tensor], x: torch.Tensor | QuantizedActivation
+ ) -> torch.Tensor:

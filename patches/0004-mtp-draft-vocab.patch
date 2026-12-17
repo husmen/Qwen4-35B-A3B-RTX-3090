@@ -1,10 +1,11 @@
-diff -ruN a4/vllm/models/qwen4_exp/nvidia/mtp.py b4/vllm/models/qwen4_exp/nvidia/mtp.py
---- a4/vllm/models/qwen4_exp/nvidia/mtp.py	2026-12-06 15:26:00
-+++ b4/vllm/models/qwen4_exp/nvidia/mtp.py	2026-12-06 15:26:13
-@@ -496,7 +496,45 @@
-     def compute_logits(
-         self, hidden_states: torch.Tensor, spec_step_idx: int = 0
-     ) -> torch.Tensor | None:
+diff --git a/vllm/models/qwen4_exp/nvidia/mtp.py b/vllm/models/qwen4_exp/nvidia/mtp.py
+index 3c1ac63b..b4d2ce0c 100644
+--- a/vllm/models/qwen4_exp/nvidia/mtp.py
++++ b/vllm/models/qwen4_exp/nvidia/mtp.py
+@@ -512,8 +512,46 @@ class Qwen4ExpMTP(
+         assert self.lm_head is not None, (
+             "lm_head must be shared from the target model before inference"
+         )
 +        sub = self._rtx_draft_head()
 +        if sub is not None:
 +            # [rtx3090] draft logits over the frequent rows only; the rest of the vocab gets -inf (a valid
@@ -22,7 +23,7 @@ diff -ruN a4/vllm/models/qwen4_exp/nvidia/mtp.py b4/vllm/models/qwen4_exp/nvidia
 +            out.index_copy_(1, ids, part)
 +            return out
          return self.logits_processor(self.lm_head, hidden_states)
-+
+ 
 +    _rtx_sub = None
 +    _rtx_sub_tried = False
 +
@@ -44,6 +45,7 @@ diff -ruN a4/vllm/models/qwen4_exp/nvidia/mtp.py b4/vllm/models/qwen4_exp/nvidia
 +        ids = ids[ids < w.shape[0]].unique()
 +        self._rtx_sub = (ids, w.index_select(0, ids).contiguous(), sc.reshape(-1).index_select(0, ids).contiguous())
 +        return self._rtx_sub
- 
++
      def load_weights(self, weights: Iterable[tuple[str, torch.Tensor]]) -> set[str]:
          def remap_weight_names():
+             for name, weight in weights:

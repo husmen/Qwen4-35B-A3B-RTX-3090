@@ -1,7 +1,8 @@
-diff -ruN a5/vllm/model_executor/layers/quantization/compressed_tensors/compressed_tensors_embedding.py b5/vllm/model_executor/layers/quantization/compressed_tensors/compressed_tensors_embedding.py
---- a5/vllm/model_executor/layers/quantization/compressed_tensors/compressed_tensors_embedding.py	2026-12-06 15:42:16
-+++ b5/vllm/model_executor/layers/quantization/compressed_tensors/compressed_tensors_embedding.py	2026-12-06 15:42:16
-@@ -154,7 +154,20 @@
+diff --git a/vllm/model_executor/layers/quantization/compressed_tensors/compressed_tensors_embedding.py b/vllm/model_executor/layers/quantization/compressed_tensors/compressed_tensors_embedding.py
+index 9aefbc2a..06990304 100644
+--- a/vllm/model_executor/layers/quantization/compressed_tensors/compressed_tensors_embedding.py
++++ b/vllm/model_executor/layers/quantization/compressed_tensors/compressed_tensors_embedding.py
+@@ -154,7 +154,20 @@ class CompressedTensorsEmbeddingWNA16Int(QuantizeMethodBase):
          layer.register_parameter("weight_shape", weight_shape)
  
      def process_weights_after_loading(self, layer: torch.nn.Module) -> None:

@@ -1,6 +1,6 @@
-# Qwen4-35B-A3B on one RTX 3090 (vLLM qwen4 image + sm86 patches). Settings live in .env (see .env.example).
+# Qwen4-35B-A3B on one RTX 3090 (vLLM nightly image + sm86 patches). Settings live in .env (see .env.example).
 #
-#   docker compose build              # official vllm/vllm-openai:qwen4 + patches/ (a minute)
+#   docker compose build              # pinned vllm/vllm-openai nightly + patches/ (a minute)
 #   docker compose up -d              # needs the converted checkpoint in ./models/$CHECKPOINT (see README)
 #   docker compose logs -f qwen4
 #

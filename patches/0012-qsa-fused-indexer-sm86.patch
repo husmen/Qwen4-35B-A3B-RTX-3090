@@ -1,6 +1,8 @@
-diff -ruN a12/vllm/models/qwen4_exp/nvidia/ops/rtx_qsa_prepare.py b12/vllm/models/qwen4_exp/nvidia/ops/rtx_qsa_prepare.py
---- a12/vllm/models/qwen4_exp/nvidia/ops/rtx_qsa_prepare.py	1970-01-01 01:00:00
-+++ b12/vllm/models/qwen4_exp/nvidia/ops/rtx_qsa_prepare.py	2026-12-07 23:42:02
+diff --git a/vllm/models/qwen4_exp/nvidia/ops/rtx_qsa_prepare.py b/vllm/models/qwen4_exp/nvidia/ops/rtx_qsa_prepare.py
+new file mode 100644
+index 00000000..a0169cde
+--- /dev/null
++++ b/vllm/models/qwen4_exp/nvidia/ops/rtx_qsa_prepare.py
 @@ -0,0 +1,54 @@
 +"""Indexer half of the fused QSA prepare kernel for SM86 with an FP8 main cache.
 +
@@ -56,9 +58,10 @@ diff -ruN a12/vllm/models/qwen4_exp/nvidia/ops/rtx_qsa_prepare.py b12/vllm/model
 +        main_cache_stride_token=state_cache.stride(1), main_cache_stride_head=state_cache.stride(2),
 +        main_slots_ptr=state_slots, main_k_scale=1.0, main_v_scale=1.0, MAIN_HQ=1, MAIN_HK=1, MAIN_D=head_dim,
 +        MAIN_NVFP4=False, MAIN_PAGE_SIZE=state_cache.shape[1], launch_pdl=False, num_warps=1)
-diff -ruN a12/vllm/models/qwen4_exp/nvidia/qsa_indexer.py b12/vllm/models/qwen4_exp/nvidia/qsa_indexer.py
---- a12/vllm/models/qwen4_exp/nvidia/qsa_indexer.py	2026-12-07 23:42:02
-+++ b12/vllm/models/qwen4_exp/nvidia/qsa_indexer.py	2026-12-07 23:42:02
+diff --git a/vllm/models/qwen4_exp/nvidia/qsa_indexer.py b/vllm/models/qwen4_exp/nvidia/qsa_indexer.py
+index be747955..df6e5dbe 100644
+--- a/vllm/models/qwen4_exp/nvidia/qsa_indexer.py
++++ b/vllm/models/qwen4_exp/nvidia/qsa_indexer.py
 @@ -2,6 +2,7 @@
  # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
  """Qwen4Exp weight-free QSA indexer."""
@@ -67,7 +70,7 @@ diff -ruN a12/vllm/models/qwen4_exp/nvidia/qsa_indexer.py b12/vllm/models/qwen4_
  from typing import TYPE_CHECKING, cast
  
  import torch
-@@ -177,6 +178,12 @@
+@@ -184,6 +185,12 @@ class QSAIndexer(nn.Module):
                  "by the Qwen4Exp QSA indexer (only 'bf16' or 'fp8')."
              )
          self.indexer_dtype = indexer_dtype
@@ -80,11 +83,10 @@ diff -ruN a12/vllm/models/qwen4_exp/nvidia/qsa_indexer.py b12/vllm/models/qwen4_
          self.raw_key_cache = QSARawKeyCache(
              head_size=self.index_head_dim,
              dtype=torch.bfloat16,
-@@ -328,6 +335,37 @@
-                 main_k_scale=attn._k_scale_float,
+@@ -336,6 +343,37 @@ class QSAIndexer(nn.Module):
                  main_v_scale=attn._v_scale_float,
                  main_nvfp4=attn.kv_cache_dtype == "nvfp4",
-+            )
+             )
 +        elif self.rtx_fused_indexer:  # [rtx3090]
 +            from .ops.rtx_qsa_prepare import qsa_prepare_indexer
 +
@@ -115,6 +117,7 @@ diff -ruN a12/vllm/models/qwen4_exp/nvidia/qsa_indexer.py b12/vllm/models/qwen4_
 +                    if raw_key_state_cache.rope_position_cache is not None
 +                    else None
 +                ),
-             )
++            )
          else:
              # Unfused reference path
+             q = projected_q.reshape(-1, self.index_n_heads, self.index_head_dim)

@@ -1,11 +1,8 @@
-Vision tower in host RAM (--cpu-offload-params visual) without the per-tile PCIe re-reads: each ViT block and merger
-copies its weights to the GPU once per call. Keeps vision + 256k context on 24 GB. No effect without offloading.
-
-Binary files a9/vllm/model_executor/models/__pycache__/qwen3_vl.cpython-315.pyc and b9/vllm/model_executor/models/__pycache__/qwen3_vl.cpython-315.pyc differ
-diff -ruN a9/vllm/model_executor/models/qwen3_vl.py b9/vllm/model_executor/models/qwen3_vl.py
---- a9/vllm/model_executor/models/qwen3_vl.py	2026-12-07 08:37:33
-+++ b9/vllm/model_executor/models/qwen3_vl.py	2026-12-07 08:37:55
-@@ -566,6 +566,28 @@
+diff --git a/vllm/model_executor/models/qwen3_vl.py b/vllm/model_executor/models/qwen3_vl.py
+index 08e5ca13..d93be01d 100644
+--- a/vllm/model_executor/models/qwen3_vl.py
++++ b/vllm/model_executor/models/qwen3_vl.py
+@@ -377,6 +377,28 @@ class Qwen3_VisionPatchMerger(nn.Module):
          return out
  
  
@@ -34,7 +31,7 @@ diff -ruN a9/vllm/model_executor/models/qwen3_vl.py b9/vllm/model_executor/model
  class Qwen3_VisionTransformer(nn.Module):
      hf_to_vllm_mapper = WeightsMapper(
          orig_to_new_stacked={
-@@ -874,6 +896,10 @@
+@@ -684,6 +706,10 @@ class Qwen3_VisionTransformer(nn.Module):
          *,
          encoder_metadata: dict[str, torch.Tensor] | None = None,
      ) -> torch.Tensor:

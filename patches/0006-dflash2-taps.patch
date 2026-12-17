@@ -1,13 +1,8 @@
-DFlash2 support for Qwen4 in vLLM: aux hidden-state taps on the Qwen4 target (block input after the HC mix) and
-"dflash" in the Qwen4Exp speculative-method whitelist.
-Adapted from tonyd2wild/Qwen4-35B-A3B-RTX3090 patches/qwen4_dflash2_taps.diff (Apache-2.0), rebased onto our
-patches 0001-0005. The patched files are part of vLLM (Apache-2.0, Copyright contributors to the vLLM project).
-Inactive unless a DFlash drafter is configured (no aux layers set -> no taps).
-
-diff -ruN a6/vllm/model_executor/models/config.py b6/vllm/model_executor/models/config.py
---- a6/vllm/model_executor/models/config.py	2026-12-06 16:03:51
-+++ b6/vllm/model_executor/models/config.py	2026-12-06 16:03:51
-@@ -1633,6 +1633,7 @@
+diff --git a/vllm/model_executor/models/config.py b/vllm/model_executor/models/config.py
+index 5979ae22..4c4d341f 100644
+--- a/vllm/model_executor/models/config.py
++++ b/vllm/model_executor/models/config.py
+@@ -1766,6 +1766,7 @@ class Qwen4ExpForConditionalGenerationConfig(Qwen3_5ForConditionalGenerationConf
              "mtp",
              "ngram",
              "ngram_gpu",
@@ -15,10 +10,11 @@ diff -ruN a6/vllm/model_executor/models/config.py b6/vllm/model_executor/models/
          }:
              raise NotImplementedError(
                  "Qwen4Exp speculative decoding supports only its native MTP "
-diff -ruN a6/vllm/models/qwen4_exp/nvidia/model.py b6/vllm/models/qwen4_exp/nvidia/model.py
---- a6/vllm/models/qwen4_exp/nvidia/model.py	2026-12-06 16:03:50
-+++ b6/vllm/models/qwen4_exp/nvidia/model.py	2026-12-06 16:03:51
-@@ -45,6 +45,10 @@
+diff --git a/vllm/models/qwen4_exp/nvidia/model.py b/vllm/models/qwen4_exp/nvidia/model.py
+index 4e8b174e..a6a3dbc2 100644
+--- a/vllm/models/qwen4_exp/nvidia/model.py
++++ b/vllm/models/qwen4_exp/nvidia/model.py
+@@ -45,6 +45,10 @@ from vllm.model_executor.models.interfaces import (
      SupportsReplaySSM,
      _require_is_multimodal,
  )
@@ -29,7 +25,7 @@ diff -ruN a6/vllm/models/qwen4_exp/nvidia/model.py b6/vllm/models/qwen4_exp/nvid
  from vllm.model_executor.models.qwen3_5 import (
      Qwen3_5ForConditionalGeneration,
      Qwen3_5Model,
-@@ -374,6 +378,7 @@
+@@ -371,6 +375,7 @@ class Qwen4ExpDecoderLayer(nn.Module):
          input_ids: torch.Tensor | None,
          query_start_loc: torch.Tensor | None,
          ngram_context: torch.Tensor | None,
@@ -37,7 +33,7 @@ diff -ruN a6/vllm/models/qwen4_exp/nvidia/model.py b6/vllm/models/qwen4_exp/nvid
      ) -> tuple[torch.Tensor, BlockOutput, torch.Tensor]:
          if prev_block_output is None:
              assert prev_injection is None
-@@ -407,6 +412,9 @@
+@@ -404,6 +409,9 @@ class Qwen4ExpDecoderLayer(nn.Module):
          if self.use_hc_sequence_parallel:
              # Positions retain the full token axis for both text and MRoPE inputs.
              block_input = sp_all_gather(block_input)[: positions.shape[-1]]
@@ -46,8 +42,8 @@ diff -ruN a6/vllm/models/qwen4_exp/nvidia/model.py b6/vllm/models/qwen4_exp/nvid
 +            aux_out.append(block_input.clone())
          if self.layer_type == "linear_attention":
              attn_out = self.linear_attn(hidden_states=block_input)
-         elif self.layer_type in _QSA_LAYER_TYPES:
-@@ -490,7 +498,7 @@
+         elif self.layer_type == "indexed_attention":
+@@ -487,7 +495,7 @@ class Qwen4ExpMixtureOfExperts(MixtureOfExperts):
              moe.experts.update_expert_map()
  
  
@@ -56,7 +52,7 @@ diff -ruN a6/vllm/models/qwen4_exp/nvidia/model.py b6/vllm/models/qwen4_exp/nvid
      hf_to_vllm_mapper = Qwen3_5Model.hf_to_vllm_mapper | _EXTRA_WEIGHTS_MAPPER
  
      def __init__(self, *, vllm_config: VllmConfig, prefix: str = "") -> None:
-@@ -674,6 +682,7 @@
+@@ -671,6 +679,7 @@ class Qwen4ExpModel(nn.Module):
                  query_start_loc,
                  ngram_context,
              )
@@ -64,7 +60,7 @@ diff -ruN a6/vllm/models/qwen4_exp/nvidia/model.py b6/vllm/models/qwen4_exp/nvid
          for layer_idx, layer in islice(
              enumerate(self.layers), self.start_layer, self.end_layer
          ):
-@@ -693,6 +702,9 @@
+@@ -690,6 +699,9 @@ class Qwen4ExpModel(nn.Module):
                  input_ids=input_ids,
                  query_start_loc=query_start_loc,
                  ngram_context=ngram_context,
@@ -74,7 +70,7 @@ diff -ruN a6/vllm/models/qwen4_exp/nvidia/model.py b6/vllm/models/qwen4_exp/nvid
              )
              if deepstack_input_embeds is not None and layer_idx < len(
                  deepstack_input_embeds
-@@ -760,6 +772,8 @@
+@@ -757,6 +769,8 @@ class Qwen4ExpModel(nn.Module):
              # this tensor is needed by the final mixer regardless).
              num_tokens = multi_hidden.shape[0]
              self._mtp_hidden_buffer[:num_tokens].copy_(multi_hidden)
@@ -83,11 +79,11 @@ diff -ruN a6/vllm/models/qwen4_exp/nvidia/model.py b6/vllm/models/qwen4_exp/nvid
          return sample_hidden_states
  
      def load_weights(self, weights: Iterable[tuple[str, torch.Tensor]]) -> set[str]:
-@@ -816,6 +830,7 @@
+@@ -813,6 +827,7 @@ class Qwen4ExpForCausalLM(
      Qwen4ExpMixtureOfExperts,
      IsHybrid,
      SupportsReplaySSM,
 +    SupportsEagle3,
  ):
-     # The QSA indexer is not listed: quant configs read this mapping before the
-     # model is built, and `Qwen4ExpQSAAttention` fuses `indexer.index_qk_proj`
+     # Maps PEFT lm_head LoRA targets onto vLLM embedding wrappers.
+     embedding_modules = {

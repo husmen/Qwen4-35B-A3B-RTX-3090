@@ -1,9 +1,8 @@
-Hadamard-rotated experts (quant/gptq_convert.py --rotate N): rotate the MoE input and the routed experts' intermediate
-in blocks of N with one fused Triton kernel each, when config.quantization_config.rtx_hadamard is set; no effect otherwise.
-
-diff -ruN a8/vllm/model_executor/kernels/rtx_hadamard.py b8/vllm/model_executor/kernels/rtx_hadamard.py
---- a8/vllm/model_executor/kernels/rtx_hadamard.py	1970-01-01 01:00:00
-+++ b8/vllm/model_executor/kernels/rtx_hadamard.py	2026-12-07 00:31:22
+diff --git a/vllm/model_executor/kernels/rtx_hadamard.py b/vllm/model_executor/kernels/rtx_hadamard.py
+new file mode 100644
+index 00000000..c30a890a
+--- /dev/null
++++ b/vllm/model_executor/kernels/rtx_hadamard.py
 @@ -0,0 +1,57 @@
 +"""[rtx3090] Block-Hadamard rotation y = x @ blockdiag(H_b) / sqrt(b) for bf16 activations, one launch.
 +
@@ -62,11 +61,12 @@ diff -ruN a8/vllm/model_executor/kernels/rtx_hadamard.py b8/vllm/model_executor/
 +        x2, _pm1_hadamard(b, x.device), y, M, x2.stride(0), y.stride(0), 1.0 / b**0.5, B=b, BLOCK_M=bm,
 +        num_warps=4)
 +    return y.reshape(x.shape)
-diff -ruN a8/vllm/model_executor/layers/fused_moe/experts/marlin_moe.py b8/vllm/model_executor/layers/fused_moe/experts/marlin_moe.py
---- a8/vllm/model_executor/layers/fused_moe/experts/marlin_moe.py	2026-12-06 23:32:29
-+++ b8/vllm/model_executor/layers/fused_moe/experts/marlin_moe.py	2026-12-07 00:31:01
-@@ -56,6 +56,9 @@
- from vllm.scalar_type import ScalarType, scalar_types
+diff --git a/vllm/model_executor/layers/fused_moe/experts/marlin_moe.py b/vllm/model_executor/layers/fused_moe/experts/marlin_moe.py
+index 96c43d12..46a54f76 100644
+--- a/vllm/model_executor/layers/fused_moe/experts/marlin_moe.py
++++ b/vllm/model_executor/layers/fused_moe/experts/marlin_moe.py
+@@ -64,6 +64,9 @@ if TYPE_CHECKING:
+     from vllm.model_executor.layers.fused_moe.routed_experts import RoutedExperts
  
  
 +# [rtx3090] set by the Qwen4 model when its checkpoint was quantized with Hadamard-rotated experts
@@ -75,23 +75,24 @@ diff -ruN a8/vllm/model_executor/layers/fused_moe/experts/marlin_moe.py b8/vllm/
  def _fused_marlin_moe(
      hidden_states: torch.Tensor,
      w1: torch.Tensor,
-@@ -163,6 +166,12 @@
-             topk_ids=topk_ids,
+@@ -172,6 +175,12 @@ def _fused_marlin_moe(
              expert_map=expert_map,
          )
-+
+ 
 +    if RTX_HADAMARD_BLOCK and N % RTX_HADAMARD_BLOCK == 0:
 +        # [rtx3090] down_proj quantized as W2 @ R: rotate its input (the activation output) in blocks
 +        from vllm.model_executor.kernels.rtx_hadamard import block_hadamard
 +
 +        block_hadamard(intermediate_cache2, RTX_HADAMARD_BLOCK, out=intermediate_cache2)
- 
++
      if output is None:
          output = intermediate_cache3
-diff -ruN a8/vllm/models/qwen4_exp/nvidia/model.py b8/vllm/models/qwen4_exp/nvidia/model.py
---- a8/vllm/models/qwen4_exp/nvidia/model.py	2026-12-06 23:32:29
-+++ b8/vllm/models/qwen4_exp/nvidia/model.py	2026-12-07 00:31:01
-@@ -269,6 +269,13 @@
+ 
+diff --git a/vllm/models/qwen4_exp/nvidia/model.py b/vllm/models/qwen4_exp/nvidia/model.py
+index a6a3dbc2..2ec69d82 100644
+--- a/vllm/models/qwen4_exp/nvidia/model.py
++++ b/vllm/models/qwen4_exp/nvidia/model.py
+@@ -266,6 +266,13 @@ def get_qsa_topk_buffer_width(config: Qwen4ExpTextConfig) -> int:
      return config.indexer_budget // config.indexer_compress_ratio
  
  
@@ -105,7 +106,7 @@ diff -ruN a8/vllm/models/qwen4_exp/nvidia/model.py b8/vllm/models/qwen4_exp/nvid
  class Qwen4ExpDecoderLayer(nn.Module):
      def __init__(
          self,
-@@ -283,6 +290,14 @@
+@@ -280,6 +287,14 @@ class Qwen4ExpDecoderLayer(nn.Module):
  
          self.config = config
          self.layer_type = layer_type
@@ -120,7 +121,7 @@ diff -ruN a8/vllm/models/qwen4_exp/nvidia/model.py b8/vllm/models/qwen4_exp/nvid
          # MoE SP also enables HC SP, while HC SP can be enabled independently.
          self.use_hc_sequence_parallel = is_hc_sequence_parallel_enabled(vllm_config)
          self.layer_idx = extract_layer_index(prefix)
-@@ -431,6 +446,8 @@
+@@ -428,6 +443,8 @@ class Qwen4ExpDecoderLayer(nn.Module):
          hidden_states, block_input, injection = mlp_hc.combine_and_mix(
              hidden_states, attn_out, injection
          )

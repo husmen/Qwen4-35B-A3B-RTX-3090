@@ -1,10 +1,8 @@
-Prompt logprobs in chunks of 128 positions instead of 1024 (VLLM_PROMPT_LOGPROBS_CHUNK): the 1024-row logits
-(~0.5 GB bf16 + ~1 GB fp32) ran a 24 GB card with a 256k KV pool out of memory. Same outputs, lower peak.
-
-diff -ruN a7/vllm/v1/worker/gpu/sample/prompt_logprob.py b7/vllm/v1/worker/gpu/sample/prompt_logprob.py
---- a7/vllm/v1/worker/gpu/sample/prompt_logprob.py	2026-12-06 22:07:56
-+++ b7/vllm/v1/worker/gpu/sample/prompt_logprob.py	2026-12-06 22:07:56
-@@ -17,7 +17,11 @@
+diff --git a/vllm/v1/worker/gpu/sample/prompt_logprob.py b/vllm/v1/worker/gpu/sample/prompt_logprob.py
+index c5d99ac1..5fca5d8e 100644
+--- a/vllm/v1/worker/gpu/sample/prompt_logprob.py
++++ b/vllm/v1/worker/gpu/sample/prompt_logprob.py
+@@ -17,7 +17,11 @@ from vllm.v1.worker.gpu.sample.logprob import (
      compute_topk_scores,
  )
  

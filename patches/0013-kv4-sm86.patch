@@ -1,7 +1,8 @@
-diff -ruN a13/vllm/config/cache.py b13/vllm/config/cache.py
---- a13/vllm/config/cache.py	2026-12-03 12:37:01.000000000 +0000
-+++ b13/vllm/config/cache.py	2026-12-08 18:00:36.403831420 +0000
-@@ -531,3 +531,16 @@
+diff --git a/vllm/config/cache.py b/vllm/config/cache.py
+index f1feb03c..2afa2496 100644
+--- a/vllm/config/cache.py
++++ b/vllm/config/cache.py
+@@ -581,3 +581,16 @@ class CacheConfig:
                  "set by the user."
              )
          return _layout_from_name(self.kv_cache_layout)
@@ -18,11 +19,12 @@ diff -ruN a13/vllm/config/cache.py b13/vllm/config/cache.py
 +        from vllm.v1.kv_cache_interface import KVQuantMode
 +
 +        return KVQuantMode.CUSTOM
-diff -ruN a13/vllm/model_executor/warmup/qwen4_exp_qsa_warmup.py b13/vllm/model_executor/warmup/qwen4_exp_qsa_warmup.py
---- a13/vllm/model_executor/warmup/qwen4_exp_qsa_warmup.py	2026-12-03 12:37:01.000000000 +0000
-+++ b13/vllm/model_executor/warmup/qwen4_exp_qsa_warmup.py	2026-12-08 18:00:36.408831202 +0000
-@@ -95,6 +95,12 @@
- 
+diff --git a/vllm/model_executor/warmup/qwen4_exp_qsa_warmup.py b/vllm/model_executor/warmup/qwen4_exp_qsa_warmup.py
+index 9643b04f..63bf9a14 100644
+--- a/vllm/model_executor/warmup/qwen4_exp_qsa_warmup.py
++++ b/vllm/model_executor/warmup/qwen4_exp_qsa_warmup.py
+@@ -126,6 +126,12 @@ def qwen4_exp_qsa_triton_warmup(worker: "Worker") -> None:
+     owner = owners.get(False)
      if owner is None:
          return
 +    if owner.impl.is_kv4:
@@ -34,9 +36,11 @@ diff -ruN a13/vllm/model_executor/warmup/qwen4_exp_qsa_warmup.py b13/vllm/model_
  
      from vllm.models.qwen4_exp.nvidia.ops.qsa import (
          warmup_qsa_sparse_paged_attention,
-diff -ruN a13/vllm/models/qwen4_exp/nvidia/ops/rtx_kv4.py b13/vllm/models/qwen4_exp/nvidia/ops/rtx_kv4.py
---- a13/vllm/models/qwen4_exp/nvidia/ops/rtx_kv4.py	1970-01-01 00:00:00.000000000 +0000
-+++ b13/vllm/models/qwen4_exp/nvidia/ops/rtx_kv4.py	2026-12-08 18:00:36.403831420 +0000
+diff --git a/vllm/models/qwen4_exp/nvidia/ops/rtx_kv4.py b/vllm/models/qwen4_exp/nvidia/ops/rtx_kv4.py
+new file mode 100644
+index 00000000..4cbdace1
+--- /dev/null
++++ b/vllm/models/qwen4_exp/nvidia/ops/rtx_kv4.py
 @@ -0,0 +1,546 @@
 +"""[rtx3090] 4-bit KV cache for Qwen4's sparse attention (QSA) on SM86: --kv-cache-dtype rtx_kv4.
 +
@@ -584,10 +588,11 @@ diff -ruN a13/vllm/models/qwen4_exp/nvidia/ops/rtx_kv4.py b13/vllm/models/qwen4_
 +        code = (c[..., 64 * v:64 * v + 64].unflatten(-1, (4, 16))[..., t >> 2, :] >> (4 * (t & 3))[:, None]) & 15
 +        r.append((lv[code & 7] * torch.where(code >= 8, -1.0, 1.0)).flatten(-2) * cache[..., 128 + v].contiguous().view(torch.bfloat16).double()[..., None])
 +    return r
-diff -ruN a13/vllm/models/qwen4_exp/nvidia/qsa.py b13/vllm/models/qwen4_exp/nvidia/qsa.py
---- a13/vllm/models/qwen4_exp/nvidia/qsa.py	2026-12-03 12:37:01.000000000 +0000
-+++ b13/vllm/models/qwen4_exp/nvidia/qsa.py	2026-12-08 18:00:36.406831289 +0000
-@@ -384,6 +384,7 @@
+diff --git a/vllm/models/qwen4_exp/nvidia/qsa.py b/vllm/models/qwen4_exp/nvidia/qsa.py
+index d4a17fd8..c112265e 100644
+--- a/vllm/models/qwen4_exp/nvidia/qsa.py
++++ b/vllm/models/qwen4_exp/nvidia/qsa.py
+@@ -379,6 +379,7 @@ class Qwen4ExpQSABackend(AttentionBackend):
          "fp8",
          "fp8_e4m3",
          "nvfp4",
@@ -595,7 +600,7 @@ diff -ruN a13/vllm/models/qwen4_exp/nvidia/qsa.py b13/vllm/models/qwen4_exp/nvid
      ]
  
      # The owner writes K/V before calling the sparse attention implementation.
-@@ -440,7 +441,7 @@
+@@ -435,7 +436,7 @@ class Qwen4ExpQSAImpl(
              raise NotImplementedError(
                  "Qwen4Exp QSA does not support decode context parallelism"
              )
@@ -604,7 +609,7 @@ diff -ruN a13/vllm/models/qwen4_exp/nvidia/qsa.py b13/vllm/models/qwen4_exp/nvid
              raise NotImplementedError(
                  "Qwen4Exp QSA requires a BF16, FP8-e4m3 or NVFP4 main KV cache"
              )
-@@ -450,6 +451,8 @@
+@@ -445,6 +446,8 @@ class Qwen4ExpQSAImpl(
          self.num_kv_heads = num_kv_heads
          self.kv_cache_dtype = kv_cache_dtype
          self.is_nvfp4 = kv_cache_dtype == "nvfp4"
@@ -613,8 +618,8 @@ diff -ruN a13/vllm/models/qwen4_exp/nvidia/qsa.py b13/vllm/models/qwen4_exp/nvid
          if self.is_nvfp4:
              if head_size != 256:
                  raise NotImplementedError("QSA NVFP4 requires head_dim=256")
-@@ -463,7 +466,9 @@
-             elif cap is None or cap < (8, 9) or cap.major not in (8, 9, 10):
+@@ -452,7 +455,9 @@ class Qwen4ExpQSAImpl(
+             if cap is None or cap < (8, 0) or cap.major > 12:
                  raise NotImplementedError(f"QSA NVFP4 is not supported on {cap}")
          self.cache_head_size = (
 -            nvfp4_kv_cache_full_dim(head_size) if self.is_nvfp4 else head_size
@@ -623,8 +628,8 @@ diff -ruN a13/vllm/models/qwen4_exp/nvidia/qsa.py b13/vllm/models/qwen4_exp/nvid
 +            else (130 if self.is_kv4 else head_size)
          )
          self.index_group = index_group
-         if self.is_nvfp4 and index_group is not None:
-@@ -484,6 +489,11 @@
+ 
+@@ -471,6 +476,11 @@ class Qwen4ExpQSAImpl(
          slot_mapping: torch.Tensor,
      ) -> None:
          """Scatter K/V using the same layout and scales as the fused writer."""
@@ -636,7 +641,7 @@ diff -ruN a13/vllm/models/qwen4_exp/nvidia/qsa.py b13/vllm/models/qwen4_exp/nvid
          cache_head_size = self.cache_head_size
          key_cache, value_cache = kv_cache.transpose(1, 2).split(cache_head_size, dim=-1)
          if self.is_nvfp4:
-@@ -529,6 +539,22 @@
+@@ -516,6 +526,22 @@ class Qwen4ExpQSAImpl(
          token_to_req = token_to_req[:num_tokens]
          out = output[:num_tokens]
          output_gate = output_gate[:num_tokens]
@@ -656,10 +661,10 @@ diff -ruN a13/vllm/models/qwen4_exp/nvidia/qsa.py b13/vllm/models/qwen4_exp/nvid
 +                layer.indexer.compress_ratio,
 +            )
 +            return output
-         if self.is_nvfp4:
+         if self.is_nvfp4 and self.index_group is None:
              nvidia_metadata = cast(Qwen4ExpQSANvidiaMetadata, attn_metadata)
              key_cache, value_cache = kv_cache.transpose(1, 2).split(
-@@ -757,6 +783,7 @@
+@@ -764,6 +790,7 @@ class Qwen4ExpQSAAttention(Qwen3NextAttention, AttentionLayerBase):
              "fp8",
              "fp8_e4m3",
              "nvfp4",
@@ -667,7 +672,7 @@ diff -ruN a13/vllm/models/qwen4_exp/nvidia/qsa.py b13/vllm/models/qwen4_exp/nvid
          ):
              raise NotImplementedError(
                  "Qwen4Exp QSA requires a BF16, FP8-e4m3 or NVFP4 main KV cache"
-@@ -856,7 +883,7 @@
+@@ -863,7 +890,7 @@ class Qwen4ExpQSAAttention(Qwen3NextAttention, AttentionLayerBase):
          # uint8 storage must hold e4m3 or nvfp4 bytes (not, e.g., fp8_e5m2).
          if self.kv_cache_torch_dtype not in (torch.bfloat16, torch.uint8) or (
              self.kv_cache_torch_dtype == torch.uint8
@@ -676,7 +681,7 @@ diff -ruN a13/vllm/models/qwen4_exp/nvidia/qsa.py b13/vllm/models/qwen4_exp/nvid
          ):
              raise NotImplementedError(
                  "Qwen4Exp QSA requires BF16, FP8-e4m3, or NVFP4 (uint8) cache storage"
-@@ -904,6 +931,7 @@
+@@ -917,6 +944,7 @@ class Qwen4ExpQSAAttention(Qwen3NextAttention, AttentionLayerBase):
          self.flashinfer_qsa_supported = (
              index_group is None
              and not self.impl.is_nvfp4
@@ -684,7 +689,15 @@ diff -ruN a13/vllm/models/qwen4_exp/nvidia/qsa.py b13/vllm/models/qwen4_exp/nvid
              and is_flashinfer_qsa_supported(
                  self.kv_cache_torch_dtype,
                  self.indexer.compress_ratio,
-@@ -985,7 +1013,9 @@
+@@ -936,6 +964,7 @@ class Qwen4ExpQSAAttention(Qwen3NextAttention, AttentionLayerBase):
+                 self.kv_cache_dtype not in ("fp8", "fp8_e4m3")
+                 or current_platform.supports_fp8()
+             )
++            and not self.impl.is_kv4  # [rtx3090] the fused writer does not know the 4-bit layout
+         )
+         # Without a quant config here (BF16, or ModelOpt FP4, which keeps
+         # attention in BF16) the fused layer is unquantized. Otherwise the
+@@ -997,7 +1026,9 @@ class Qwen4ExpQSAAttention(Qwen3NextAttention, AttentionLayerBase):
              topk_buffer_width=self.indexer.output_width,
              is_index_group_leader=True,
              state_content_bytes=(

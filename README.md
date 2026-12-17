@@ -2,7 +2,7 @@
 
 [Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B) (35B MoE, 3B active, 20B hashed n-gram table, MTP head)
 served from **one 24 GB RTX 3090** with **491k context** (4-bit KV cache), **images**, **16 concurrent requests**, prefix caching and
-speculative decoding (DFlash2 or MTP): the official `vllm/vllm-openai:qwen4` image plus thirteen small sm86 patches, and a single-card
+speculative decoding (DFlash2 or MTP): a pinned vLLM nightly image plus thirteen small sm86 patches, and a single-card
 checkpoint quantized here (GPTQ-calibrated asymmetric INT4 experts on Hadamard-rotated inputs, INT8 dense, NVFP4
 n-gram table in host RAM).
 
@@ -14,6 +14,11 @@ n-gram table in host RAM).
   it costs no KV; a new 1560x1040 image adds ~0.6 s, a repeated one is a prefix-cache hit.
 - Prefix caching for multi-turn, shared system prompts, partial prefixes and returns after eviction.
 - Speculative decoding (lossless): a DFlash2 drafter (INT8, draft length by load), or the built-in MTP head.
+
+This branch carries the patches rebased onto vLLM nightly `1245441` (`vllm/vllm-openai:nightly-124544149d2b97548cbac09ded95dbe51da9255f`). The rebase is checked
+statically only (the series applies with `git apply` and `patch --fuzz=0`, the patched files parse and their vLLM imports
+resolve); it has not run on a GPU. Every number below comes from the upstream recipe on `vllm/vllm-openai:qwen4`.
+[AI:claude-fable-5-2]
 
 All numbers below were measured on one machine: RTX 3090 at its 370 W default, i7-4770S (4 cores, 2013), 32 GB DDR3,
 PCIe 3.0, SATA SSD.
@@ -100,7 +105,7 @@ curl http://127.0.0.1:8000/v1/chat/completions -H 'Content-Type: application/jso
 python3 bench/api_checks.py       # tools, strict JSON, reasoning, streaming, multi-turn
 ```
 
-Needs: an NVIDIA driver recent enough for the `vllm/vllm-openai:qwen4` image (tested: 595.112 / CUDA 13.2 and 620.70 / CUDA 13.5, same speed), Docker with
+Needs: an NVIDIA driver recent enough for the pinned vLLM nightly image (the upstream `:qwen4` image was tested with 595.112 / CUDA 13.2 and 620.70 / CUDA 13.5), Docker with
 the NVIDIA container runtime, 32 GB RAM (11.5 GB of it pinned for the n-gram table), ~34 GB disk for the checkpoint.
 
 ### Settings (`.env`)
@@ -161,9 +166,10 @@ hf download RadixArk/Qwen4-35B-A3B-Dflash2 --local-dir models/dflash2           
 python quant/drafter_int8.py --src models/dflash2 --out models/dflash2-int8
 ```
 
-## What the patches do (`patches/`, applied to `vllm/vllm-openai:qwen4` by `docker/Dockerfile`)
+## What the patches do (`patches/`, applied to vLLM nightly `1245441` by `docker/Dockerfile`)
 
-1. `0001` INT8 lm_head / embedding through compressed-tensors; the MTP head shares the target's (no 2 GB BF16 copies).
+1. `0001` INT8 token embedding through compressed-tensors. Upstream now passes the quant config to the lm_head and lets
+   the MTP head share the target's embedding and lm_head, so those hunks are gone.
 2. `0002` fused INT8 hyper-connection kernels for sm86: down + SiLU + inject, and up + gate + stream mix, one launch
    each (16 us instead of 37 us per site at batch 1).
 3. `0003` INT8 weight-only linear kernel for the 8-bit layers (split-K GEMV for decode at ~780 GB/s, dequant GEMM for
@@ -197,6 +203,26 @@ python quant/drafter_int8.py --src models/dflash2 --out models/dflash2-int8
     signs and a 256-point Hadamard transform), stored as 16 levels placed for a Gaussian with the best of five BF16 scales per vector, and
     stay rotated in the cache; Q is rotated once per row and the output once per head. 260 instead of 512 bytes per KV head and token. The
     read kernel is faster than the fp8 one (27 instead of 37 us per layer for 5 rows, 3.4 instead of 4.7 ms for a 2,048-token chunk).
+
+### With other checkpoints
+
+Which patches act when the image serves a different quant of Qwen4-35B-A3B on sm86 (read from each patch's gate, not measured):
+
+| patch | other quants | condition |
+|---|---|---|
+| `0002` fused INT8 hyper-connections | yes | hyper-connection weights stored BF16; they are quantized to INT8 at load, so quality changes too (`RTX_HC_INT8=0` to keep BF16) |
+| `0003` small-linear GEMV | yes | BF16 routers, `in_proj_ba`, indexer, shared-expert gate (`RTX_SMALL_LINEAR`) |
+| `0003` W8A16 linear kernel | no | only layers stored as 8-bit symmetric per-channel compressed-tensors weights |
+| `0006` DFlash2 taps, `0010` codebooks in host RAM | yes | a DFlash2 drafter is configured |
+| `0007` prompt log-probs chunk | yes | any |
+| `0009` vision tower stage offload | yes | images on and `--cpu-offload-params visual` |
+| `0012` fused indexer | partly | BF16 indexer cache and an `fp8` or `rtx_kv4` main cache; with `nvfp4` upstream's own fused kernel runs instead |
+| `0013` 4-bit KV cache | yes | `--kv-cache-dtype rtx_kv4` (head dim 256, 16 heads, 2 KV heads, no HiSparse) |
+| `0001` INT8 embedding, `0005` embedding in host RAM | no | an INT8 compressed-tensors token embedding |
+| `0004` MTP draft vocabulary, `0011` DFlash2 draft vocabulary | no | an INT8 lm_head |
+| `0008` Hadamard experts | no | `rtx_hadamard` in the checkpoint config |
+
+[AI:claude-fable-5-2]
 
 Each kernel can be switched off (`RTX_HC_INT8=0`, `RTX_W8A16=0`, `RTX_SMALL_LINEAR=0`, `RTX_MTP_VOCAB=`).
 Effect on single-request decode (prose / code / JSON / agentic), measured on the earlier 64k / 8-slot configuration:
